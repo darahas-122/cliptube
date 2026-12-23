@@ -1,0 +1,13 @@
+.git
+.github
+.venv
+.bin
+downloads
+tests
+__pycache__
+*.pyc
+*.log
+.env
+.env.*
+start.ps1
+README.md

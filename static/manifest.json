@@ -1,0 +1,32 @@
+{
+  "name": "ClipTube — YouTube Timestamp Clip Downloader",
+  "short_name": "ClipTube",
+  "description": "Paste a YouTube link, select exact start and end timestamps, and download your clip as MP4, WebM, MP3, or M4A.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#090b10",
+  "theme_color": "#ff4d5a",
+  "categories": ["utilities", "multimedia", "video"],
+  "icons": [
+    {
+      "src": "/static/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/static/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/static/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
