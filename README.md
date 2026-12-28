@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 # ClipTube — YouTube Timestamp Clip Downloader
 
 [![CI](https://github.com/darahas-122/cliptube/actions/workflows/ci.yml/badge.svg)](https://github.com/darahas-122/cliptube/actions/workflows/ci.yml)
@@ -104,7 +103,3 @@ ClipTube runs with `yt-dlp` and `ffmpeg` and does not bypass DRM, paywalls, age 
 ## License
 
 [MIT](LICENSE)
-=======
-# cliptube
-YouTube Timestamp Clip Downloader
->>>>>>> 93fba8770a006cae7c7837e8018e491a8b662822

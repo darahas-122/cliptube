@@ -1044,6 +1044,16 @@ kbd {
   color: #fca5a5;
 }
 
+.inline-warn {
+  margin-top: 10px;
+  font-size: 0.82rem;
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.32);
+  border-radius: 9px;
+  padding: 8px 11px;
+}
+
 /* History */
 .history {
   padding: 18px 20px;
@@ -1091,12 +1101,42 @@ kbd {
   flex: 1;
 }
 
+.history-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
 .history-title {
   font-size: 0.9rem;
   font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.history-status-pill {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: rgba(56, 189, 248, 0.15);
+  color: #7dd3fc;
+}
+
+.history-status-pill.done {
+  background: var(--success-soft);
+  color: #86efac;
+}
+
+.history-status-pill.error,
+.history-status-pill.cancelled {
+  background: rgba(239, 68, 68, 0.15);
+  color: #fca5a5;
 }
 
 .history-sub {
@@ -1138,5 +1178,27 @@ kbd {
 
   .url-bar {
     flex-direction: column;
+  }
+}
+
+@media (max-width: 480px) {
+  .app-shell {
+    padding: 14px 12px 36px;
+  }
+
+  .studio,
+  .job-banner,
+  .history {
+    padding: 14px;
+  }
+
+  .two-col {
+    grid-template-columns: 1fr;
+  }
+
+  .nudge-btn:focus-visible,
+  .btn:focus-visible {
+    outline: 2px solid rgba(255, 77, 90, 0.7);
+    outline-offset: 2px;
   }
 }

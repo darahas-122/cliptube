@@ -12,18 +12,35 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check for Git merge conflict markers
+        run: |
+          if git grep -nE '^(<{7}|={7}|>{7})(\s|$)'; then
+            echo "Unresolved Git merge conflict markers found!"
+            exit 1
+          fi
+
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Syntax check
+      - name: Python syntax check
         run: python -m py_compile backend/main.py backend/clipper.py backend/timestamps.py
+
+      - name: JavaScript syntax check
+        run: |
+          node --check static/app.js
+          node --check static/sw.js
 
       - name: Run unit tests
         run: python -m unittest discover -s tests -v

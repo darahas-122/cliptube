@@ -32,8 +32,15 @@ ALLOWED_YOUTUBE_HOSTS = {
 
 _VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 _SAFE_NAME_RE = re.compile(r"[^A-Za-z0-9._ -]+")
+_AGE_ERROR_RE = re.compile(
+    r"\b(?:sign in|confirm your age|age[- ]?(?:restrict|verif|gate)\w*|cookies)\b",
+    re.IGNORECASE,
+)
 MAX_CLIP_DURATION_SECONDS = 3600  # 1 hour safety limit per clip
 CLIP_TTL_SECONDS = 2 * 3600  # Auto-delete files after 2 hours
+MAX_CONCURRENT_JOBS = 2  # Prevent OOM on small containers / free-tier hosting
+
+_ffmpeg_version_cache: dict[str, str] = {}
 
 
 class ClipCancelled(Exception):
@@ -83,19 +90,25 @@ def get_tool_diagnostics() -> dict[str, Any]:
     ffmpeg_path = find_ffmpeg_executable()
     ffmpeg_version = None
     if ffmpeg_path:
-        try:
-            proc = subprocess.run(
-                [ffmpeg_path, "-version"],
-                capture_output=True,
-                text=True,
-                timeout=5,
-                check=False,
-            )
-            first_line = (proc.stdout or "").splitlines()
-            if first_line:
-                ffmpeg_version = first_line[0].strip()
-        except Exception:
-            ffmpeg_version = "Available"
+        cached = _ffmpeg_version_cache.get(ffmpeg_path)
+        if cached:
+            ffmpeg_version = cached
+        else:
+            try:
+                proc = subprocess.run(
+                    [ffmpeg_path, "-version"],
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                    check=False,
+                )
+                combined = (proc.stdout or "") + "\n" + (proc.stderr or "")
+                first_line = next((ln.strip() for ln in combined.splitlines() if ln.strip()), None)
+                if first_line:
+                    ffmpeg_version = first_line
+                    _ffmpeg_version_cache[ffmpeg_path] = first_line
+            except Exception:
+                ffmpeg_version = "Available"
 
     return {
         "yt_dlp_ready": True,
@@ -105,6 +118,22 @@ def get_tool_diagnostics() -> dict[str, Any]:
         "ffmpeg_path": ffmpeg_path,
         "node_available": bool(shutil.which("node")),
     }
+
+
+def _probe_video_codec(ffmpeg_path: str, file_path: Path) -> str | None:
+    """Return a short lowercase video codec token (e.g. 'h264', 'av1', 'vp9') from ffmpeg -i."""
+    try:
+        proc = subprocess.run(
+            [ffmpeg_path, "-hide_banner", "-i", str(file_path)],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        match = re.search(r"Video:\s*([A-Za-z0-9_]+)", proc.stderr or "")
+        return match.group(1).lower() if match else None
+    except Exception:
+        return None
 
 
 def extract_youtube_id_and_start(raw_url: str) -> tuple[str, float | None]:
@@ -175,7 +204,7 @@ def _friendly_yt_error(exc: Exception) -> str:
         return "This video is DRM-protected and cannot be downloaded."
     if "private video" in lower:
         return "This video is private and cannot be accessed."
-    if "sign in" in lower or "age" in lower or "cookies" in lower:
+    if _AGE_ERROR_RE.search(msg):
         return "This video requires sign-in or age verification, which is not supported."
     if "not available in your country" in lower or "geo" in lower:
         return "This video is geo-restricted in your region."
@@ -435,6 +464,8 @@ class ClipJob:
     file_path: Path | None = None
     file_size: int | None = None
     clip_duration: float = 0.0
+    codec_warning: str | None = None
+    session_id: str | None = None
     created_at: float = field(default_factory=time.time)
     finished_at: float | None = None
     cancel_event: threading.Event = field(default_factory=threading.Event, repr=False)
@@ -457,6 +488,7 @@ class ClipJob:
             "speed": self.speed,
             "eta": self.eta,
             "error": self.error,
+            "codec_warning": self.codec_warning,
             "filename": self.filename,
             "file_size": self.file_size,
             "download_url": f"/api/download/{self.job_id}" if self.status == "done" and self.file_path else None,
@@ -469,11 +501,36 @@ class ClipJob:
 class ClipJobManager:
     """Thread-safe manager for background clipping jobs and temporary files."""
 
-    def __init__(self, downloads_root: Path) -> None:
+    def __init__(self, downloads_root: Path, max_concurrent_jobs: int = MAX_CONCURRENT_JOBS) -> None:
         self.downloads_root = downloads_root
         self.downloads_root.mkdir(parents=True, exist_ok=True)
         self._jobs: dict[str, ClipJob] = {}
         self._lock = threading.Lock()
+        self._semaphore = threading.Semaphore(max(1, max_concurrent_jobs))
+
+    def cleanup_orphaned_dirs(self, max_age_seconds: int = CLIP_TTL_SECONDS) -> int:
+        """Delete stale folders in downloads_root that are not tracked by an active job."""
+        now = time.time()
+        root = self.downloads_root.resolve()
+        removed = 0
+        if not root.is_dir():
+            return 0
+        with self._lock:
+            tracked = set(self._jobs.keys())
+        for child in root.iterdir():
+            if not child.is_dir() or child.name in tracked:
+                continue
+            try:
+                resolved = child.resolve()
+                if resolved.parent != root:
+                    continue
+                age = now - child.stat().st_mtime
+                if age >= max_age_seconds:
+                    shutil.rmtree(resolved, ignore_errors=True)
+                    removed += 1
+            except OSError:
+                continue
+        return removed
 
     def cleanup_expired(self, max_age_seconds: int = CLIP_TTL_SECONDS) -> None:
         now = time.time()
@@ -486,6 +543,7 @@ class ClipJobManager:
                 job = self._jobs.pop(jid, None)
                 if job:
                     self._remove_job_dir(jid)
+        self.cleanup_orphaned_dirs(max_age_seconds=max_age_seconds)
 
     def _remove_job_dir(self, job_id: str) -> None:
         target = (self.downloads_root / job_id).resolve()
@@ -501,6 +559,7 @@ class ClipJobManager:
         quality: str = "best",
         cut_mode: str = "accurate",
         known_title: str | None = None,
+        session_id: str | None = None,
     ) -> ClipJob:
         self.cleanup_expired()
 
@@ -548,6 +607,7 @@ class ClipJobManager:
             cut_mode=mode,
             title=known_title,
             clip_duration=clip_len,
+            session_id=session_id,
         )
 
         with self._lock:
@@ -557,19 +617,28 @@ class ClipJobManager:
         worker.start()
         return job
 
-    def get_job(self, job_id: str) -> ClipJob | None:
-        with self._lock:
-            return self._jobs.get(job_id)
+    def _matches_session(self, job: ClipJob, session_id: str | None) -> bool:
+        if session_id is None:
+            return True
+        return job.session_id == session_id
 
-    def list_jobs(self) -> list[dict[str, Any]]:
-        with self._lock:
-            jobs = sorted(self._jobs.values(), key=lambda j: j.created_at, reverse=True)
-            return [j.to_dict() for j in jobs[:25]]
-
-    def cancel_job(self, job_id: str) -> bool:
+    def get_job(self, job_id: str, session_id: str | None = None) -> ClipJob | None:
         with self._lock:
             job = self._jobs.get(job_id)
-            if not job:
+            if not job or not self._matches_session(job, session_id):
+                return None
+            return job
+
+    def list_jobs(self, session_id: str | None = None) -> list[dict[str, Any]]:
+        with self._lock:
+            jobs = [j for j in self._jobs.values() if self._matches_session(j, session_id)]
+            jobs.sort(key=lambda j: j.created_at, reverse=True)
+            return [j.to_dict() for j in jobs[:25]]
+
+    def cancel_job(self, job_id: str, session_id: str | None = None) -> bool:
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if not job or not self._matches_session(job, session_id):
                 return False
             if job.status in ("done", "error", "cancelled"):
                 return False
@@ -578,16 +647,36 @@ class ClipJobManager:
             job.stage_label = "Cancelling..."
             return True
 
-    def delete_job(self, job_id: str) -> bool:
+    def delete_job(self, job_id: str, session_id: str | None = None) -> bool:
         with self._lock:
-            job = self._jobs.pop(job_id, None)
-            if not job:
+            job = self._jobs.get(job_id)
+            if not job or not self._matches_session(job, session_id):
                 return False
+            self._jobs.pop(job_id, None)
             job.cancel_event.set()
         self._remove_job_dir(job_id)
         return True
 
     def _run_job(self, job: ClipJob) -> None:
+        with self._lock:
+            job.stage_label = "Waiting for an available worker..."
+        acquired = False
+        try:
+            while not acquired:
+                if job.cancel_event.is_set():
+                    with self._lock:
+                        job.status = "cancelled"
+                        job.stage_label = "Cancelled"
+                        job.error = "Clip cancelled."
+                        job.finished_at = time.time()
+                    return
+                acquired = self._semaphore.acquire(timeout=0.25)
+            self._execute_job(job)
+        finally:
+            if acquired:
+                self._semaphore.release()
+
+    def _execute_job(self, job: ClipJob) -> None:
         job_dir = self.downloads_root / job.job_id
         job_dir.mkdir(parents=True, exist_ok=True)
         ffmpeg_path = find_ffmpeg_executable()
@@ -724,6 +813,15 @@ class ClipJobManager:
             if not final_path.is_file() or final_path.stat().st_size == 0:
                 raise ClipError("Final clip file is empty or missing.")
 
+            codec_warning: str | None = None
+            if job.output_format == "mp4" and not accurate:
+                vcodec = _probe_video_codec(ffmpeg_path, final_path)
+                if vcodec and vcodec not in ("h264", "avc1"):
+                    codec_warning = (
+                        f"This Fast MP4 used '{vcodec}' (no H.264 stream at this quality). "
+                        "If it won't play in your media player, try Accurate mode or 1080p."
+                    )
+
             with self._lock:
                 job.status = "done"
                 job.stage_label = "Ready to download!"
@@ -731,6 +829,7 @@ class ClipJobManager:
                 job.filename = final_filename
                 job.file_path = final_path
                 job.file_size = final_path.stat().st_size
+                job.codec_warning = codec_warning
                 job.speed = None
                 job.eta = None
                 job.finished_at = time.time()

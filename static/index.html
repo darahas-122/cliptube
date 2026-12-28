@@ -41,7 +41,7 @@
           </svg>
         </span>
         <span class="brand-name">ClipTube</span>
-        <span class="brand-tag">Local</span>
+        <span class="brand-tag" id="brandTag">Local</span>
       </a>
 
       <div class="topbar-actions">
@@ -204,7 +204,7 @@
               </div>
 
               <div class="timeline-actions">
-                <button type="button" class="btn btn-subtle btn-sm" id="previewClipBtn">
+                <button type="button" class="btn btn-subtle btn-sm" id="previewClipBtn" aria-pressed="false">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                     <path d="M8 5v14l11-7z" />
                   </svg>
@@ -356,6 +356,7 @@
           <span id="activeJobMeta" class="mono"></span>
           <span id="activeJobError" class="job-error-text" hidden></span>
         </div>
+        <div class="inline-warn" id="activeCodecWarning" role="status" hidden></div>
         <div class="clip-preview-wrap" id="clipPreviewWrap" hidden></div>
       </section>
 

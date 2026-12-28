@@ -9,16 +9,24 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
+# Create a dedicated non-root user
+RUN useradd --create-home --uid 1000 --shell /usr/sbin/nologin appuser
+
 WORKDIR /app
 
+# System ffmpeg is already installed above, so skip the redundant imageio-ffmpeg binary wheel
 COPY requirements.txt .
-RUN pip install --upgrade pip \
-    && pip install -r requirements.txt
+RUN grep -vi '^imageio-ffmpeg' requirements.txt > /tmp/requirements-docker.txt \
+    && pip install --upgrade pip \
+    && pip install -r /tmp/requirements-docker.txt \
+    && rm -f /tmp/requirements-docker.txt
 
-COPY backend ./backend
-COPY static ./static
+COPY --chown=appuser:appuser backend ./backend
+COPY --chown=appuser:appuser static ./static
 
-RUN mkdir -p /app/downloads
+RUN mkdir -p /app/downloads && chown -R appuser:appuser /app/downloads
+
+USER appuser
 
 # Cloud platforms (Render, Railway, Fly.io) inject PORT automatically
 ENV PORT=8000

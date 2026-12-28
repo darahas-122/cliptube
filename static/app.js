@@ -1,6 +1,34 @@
 /* ClipTube frontend — interactive player sync, timeline slider, API polling */
 
 (() => {
+  // Per-browser session ID for isolating Session Clips on shared/cloud deployments
+  function getSessionId() {
+    const key = "cliptube_session_id";
+    try {
+      let existing = localStorage.getItem(key);
+      if (existing && /^[A-Za-z0-9_-]{8,64}$/.test(existing)) return existing;
+      const bytes = new Uint8Array(12);
+      if (window.crypto?.getRandomValues) {
+        window.crypto.getRandomValues(bytes);
+      } else {
+        for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+      }
+      existing = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+      localStorage.setItem(key, existing);
+      return existing;
+    } catch {
+      return "";
+    }
+  }
+
+  function apiFetch(url, options = {}) {
+    const headers = new Headers(options.headers || {});
+    if (state.sessionId) {
+      headers.set("X-Session-Id", state.sessionId);
+    }
+    return fetch(url, { ...options, headers });
+  }
+
   const state = {
     video: null, // metadata from /api/info
     startSec: 0,
@@ -8,6 +36,8 @@
     cutMode: "accurate",
     player: null,
     playerReady: false,
+    playerCreating: false,
+    pendingVideoId: null,
     ytApiReady: false,
     previewActive: false,
     activeJobId: null,
@@ -15,10 +45,13 @@
     playheadTimer: null,
     autoDownloadedJobs: new Set(),
     engineReady: false,
+    sessionId: "",
   };
+  state.sessionId = getSessionId();
 
   // DOM refs
   const el = {
+    brandTag: document.getElementById("brandTag"),
     engineDot: document.getElementById("engineDot"),
     engineText: document.getElementById("engineText"),
     urlForm: document.getElementById("urlForm"),
@@ -75,6 +108,7 @@
     activeProgressFill: document.getElementById("activeProgressFill"),
     activeJobMeta: document.getElementById("activeJobMeta"),
     activeJobError: document.getElementById("activeJobError"),
+    activeCodecWarning: document.getElementById("activeCodecWarning"),
     historySection: document.getElementById("historySection"),
     historyList: document.getElementById("historyList"),
   };
@@ -189,6 +223,9 @@
         el.engineDot.className = "status-dot error";
         el.engineText.textContent = data.ffmpeg_ready ? "yt-dlp missing" : "FFmpeg missing";
       }
+      if (el.brandTag && data.environment) {
+        el.brandTag.textContent = data.environment === "cloud" ? "Web" : "Local";
+      }
     } catch {
       state.engineReady = false;
       el.engineDot.className = "status-dot error";
@@ -261,9 +298,20 @@
       return;
     }
 
+    // Avoid calling new YT.Player() again while the first player is still initializing
+    if (state.playerCreating) {
+      state.pendingVideoId = videoId;
+      return;
+    }
+
     state.playerReady = false;
+    state.playerCreating = true;
+    state.pendingVideoId = null;
     const container = document.getElementById("ytPlayerContainer");
-    if (!container) return;
+    if (!container) {
+      state.playerCreating = false;
+      return;
+    }
 
     state.player = new window.YT.Player("ytPlayerContainer", {
       videoId,
@@ -277,10 +325,22 @@
       events: {
         onReady: () => {
           state.playerReady = true;
+          state.playerCreating = false;
           applyIframeAttributes();
           el.thumbnailFallback.hidden = true;
           hideEmbedBlocked();
           startPlayheadSync();
+          if (state.pendingVideoId) {
+            const nextId = state.pendingVideoId;
+            state.pendingVideoId = null;
+            if (state.video && state.video.playable_in_embed === false) {
+              showEmbedBlocked(
+                "The video owner disabled embedded playback on other sites. It still plays on YouTube, and you can type timestamps below to clip & download it — then play the clip right here."
+              );
+            } else {
+              state.player.cueVideoById?.({ videoId: nextId, startSeconds: Math.floor(state.startSec) });
+            }
+          }
         },
         onStateChange: (event) => {
           if (event.data === window.YT.PlayerState.PAUSED || event.data === window.YT.PlayerState.ENDED) {
@@ -330,6 +390,23 @@
   function stopPreview() {
     state.previewActive = false;
     el.previewBtnLabel.textContent = "Preview Clip";
+    el.previewClipBtn.setAttribute("aria-pressed", "false");
+  }
+
+  function clearClipPreviewMedia() {
+    const media = el.clipPreviewWrap.querySelector("video, audio");
+    if (media) {
+      try {
+        media.pause();
+        media.removeAttribute("src");
+        media.load();
+      } catch {
+        // ignore cleanup errors
+      }
+    }
+    el.clipPreviewWrap.innerHTML = "";
+    el.clipPreviewWrap.dataset.jobId = "";
+    el.clipPreviewWrap.hidden = true;
   }
 
   // --- Timeline & Range sync ---
@@ -382,6 +459,10 @@
     }
     if (dur > 0 && state.startSec >= dur) {
       showTimestampError(`Start time must be before video end (${formatTime(dur)}).`);
+      return false;
+    }
+    if (dur > 0 && state.endSec > dur + 0.5) {
+      showTimestampError(`End time (${formatTime(state.endSec)}) exceeds video length (${formatTime(dur)}).`);
       return false;
     }
     if (state.endSec - state.startSec > 3600) {
@@ -469,6 +550,25 @@
       window.addEventListener("pointermove", onMove);
       window.addEventListener("pointerup", onUp);
     });
+
+    // Keyboard accessibility for range slider handles
+    const bindHandleKeys = (handle, kind) => {
+      handle.addEventListener("keydown", (e) => {
+        if (!state.video?.duration) return;
+        const step = e.shiftKey ? 10 : 1;
+        if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
+          e.preventDefault();
+          if (kind === "start") setStart(state.startSec - step, true);
+          else setEnd(state.endSec - step, false);
+        } else if (e.key === "ArrowRight" || e.key === "ArrowUp") {
+          e.preventDefault();
+          if (kind === "start") setStart(state.startSec + step, true);
+          else setEnd(state.endSec + step, false);
+        }
+      });
+    };
+    bindHandleKeys(el.handleStart, "start");
+    bindHandleKeys(el.handleEnd, "end");
 
     // Clicking the track seeks the player
     el.timelineTrack.addEventListener("click", (e) => {
@@ -599,7 +699,7 @@
     el.downloadBtnLabel.textContent = "Starting…";
 
     try {
-      const res = await fetch("/api/clip", {
+      const res = await apiFetch("/api/clip", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -633,9 +733,10 @@
     if (state.pollTimer) clearInterval(state.pollTimer);
     state.pollTimer = setInterval(async () => {
       try {
-        const res = await fetch(`/api/jobs/${jobId}`);
+        const res = await apiFetch(`/api/jobs/${jobId}`);
         if (!res.ok) {
           clearInterval(state.pollTimer);
+          state.pollTimer = null;
           return;
         }
         const job = await res.json();
@@ -676,6 +777,8 @@
     el.activeJobBadge.className = "job-badge";
     el.activeProgressFill.className = "progress-fill";
     el.activeJobError.hidden = true;
+    el.activeCodecWarning.hidden = true;
+    el.activeCodecWarning.textContent = "";
     el.activeDownloadLink.hidden = true;
 
     if (job.status === "done") {
@@ -687,11 +790,15 @@
       el.activeDownloadLink.href = job.download_url;
       el.activeDownloadLink.setAttribute("download", job.filename || "");
       el.activeJobMeta.textContent = `${job.filename} · ${formatBytes(job.file_size)}`;
+      if (job.codec_warning) {
+        el.activeCodecWarning.textContent = job.codec_warning;
+        el.activeCodecWarning.hidden = false;
+      }
       if (job.stream_url) {
         const isAudio = ["mp3", "m4a"].includes((job.output_format || "").toLowerCase());
         const currentSrc = el.clipPreviewWrap.dataset.jobId;
         if (currentSrc !== job.job_id) {
-          el.clipPreviewWrap.innerHTML = "";
+          clearClipPreviewMedia();
           el.clipPreviewWrap.dataset.jobId = job.job_id;
           const media = document.createElement(isAudio ? "audio" : "video");
           media.controls = true;
@@ -703,9 +810,7 @@
         el.clipPreviewWrap.hidden = false;
       }
     } else if (job.status === "error" || job.status === "cancelled") {
-      el.clipPreviewWrap.hidden = true;
-      el.clipPreviewWrap.innerHTML = "";
-      el.clipPreviewWrap.dataset.jobId = "";
+      clearClipPreviewMedia();
       el.activeJobBadge.textContent = job.status === "cancelled" ? "Cancelled" : "Failed";
       el.activeJobBadge.classList.add(job.status);
       el.activeProgressFill.classList.add("error");
@@ -714,10 +819,15 @@
       el.activeJobError.hidden = false;
       el.activeJobMeta.textContent = `${formatTime(job.start_seconds)} → ${formatTime(job.end_seconds)}`;
     } else {
-      el.clipPreviewWrap.hidden = true;
-      el.clipPreviewWrap.innerHTML = "";
-      el.clipPreviewWrap.dataset.jobId = "";
-      el.activeJobBadge.textContent = job.status === "downloading" ? "Downloading" : job.status === "processing" ? "Encoding" : "Working";
+      clearClipPreviewMedia();
+      el.activeJobBadge.textContent =
+        job.status === "downloading"
+          ? "Downloading"
+          : job.status === "processing"
+          ? "Encoding"
+          : job.status === "queued"
+          ? "Queued"
+          : "Working";
       el.cancelJobBtn.hidden = false;
       const parts = [
         `${formatTime(job.start_seconds)} → ${formatTime(job.end_seconds)}`,
@@ -731,7 +841,7 @@
 
   async function refreshHistory() {
     try {
-      const res = await fetch("/api/jobs");
+      const res = await apiFetch("/api/jobs");
       const data = await res.json();
       const jobs = data.jobs || [];
       if (!jobs.length) {
@@ -747,22 +857,54 @@
         const info = document.createElement("div");
         info.className = "history-info";
 
+        const titleRow = document.createElement("div");
+        titleRow.className = "history-title-row";
+
+        const badge = document.createElement("span");
+        badge.className = `history-status-pill ${job.status}`;
+        badge.textContent =
+          job.status === "done"
+            ? "Ready"
+            : job.status === "error"
+            ? "Failed"
+            : job.status === "cancelled"
+            ? "Cancelled"
+            : job.status;
+
         const title = document.createElement("div");
         title.className = "history-title";
         title.textContent = job.title || job.video_id;
+
+        titleRow.appendChild(badge);
+        titleRow.appendChild(title);
 
         const sub = document.createElement("div");
         sub.className = "history-sub mono";
         const rangeTxt = `${formatTime(job.start_seconds)}–${formatTime(job.end_seconds)}`;
         const fmtTxt = job.output_format.toUpperCase();
-        const sizeTxt = job.file_size ? formatBytes(job.file_size) : job.status;
+        const sizeTxt = job.file_size ? formatBytes(job.file_size) : job.stage_label || job.status;
         sub.textContent = `${rangeTxt} · ${fmtTxt} · ${sizeTxt}`;
 
-        info.appendChild(title);
+        info.appendChild(titleRow);
         info.appendChild(sub);
 
         const actions = document.createElement("div");
         actions.className = "history-actions";
+
+        if (job.status === "done" && job.stream_url) {
+          const playBtn = document.createElement("button");
+          playBtn.type = "button";
+          playBtn.className = "btn btn-subtle btn-sm";
+          playBtn.textContent = "Play";
+          playBtn.addEventListener("click", () => {
+            state.activeJobId = job.job_id;
+            renderActiveJob(job);
+            el.activeJobCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+            const media = el.clipPreviewWrap.querySelector("video, audio");
+            media?.play?.().catch(() => {});
+          });
+          actions.appendChild(playBtn);
+        }
 
         if (job.status === "done" && job.download_url) {
           const dl = document.createElement("a");
@@ -778,8 +920,13 @@
         del.className = "btn btn-subtle btn-sm";
         del.textContent = "Remove";
         del.addEventListener("click", async () => {
-          await fetch(`/api/jobs/${job.job_id}`, { method: "DELETE" });
+          await apiFetch(`/api/jobs/${job.job_id}`, { method: "DELETE" });
           if (state.activeJobId === job.job_id) {
+            if (state.pollTimer) {
+              clearInterval(state.pollTimer);
+              state.pollTimer = null;
+            }
+            clearClipPreviewMedia();
             el.activeJobCard.hidden = true;
             state.activeJobId = null;
           }
@@ -810,6 +957,7 @@
     el.urlInput.value = "";
     el.clearUrlBtn.hidden = true;
     showGlobalError("");
+    showTimestampError("");
     el.urlInput.focus();
   });
 
@@ -882,6 +1030,7 @@
     if (!validateCurrentRange()) return;
     state.previewActive = true;
     el.previewBtnLabel.textContent = "Stop Preview";
+    el.previewClipBtn.setAttribute("aria-pressed", "true");
     state.player.seekTo?.(state.startSec, true);
     state.player.playVideo?.();
   });
@@ -915,7 +1064,7 @@
 
   el.cancelJobBtn.addEventListener("click", async () => {
     if (!state.activeJobId) return;
-    await fetch(`/api/jobs/${state.activeJobId}/cancel`, { method: "POST" });
+    await apiFetch(`/api/jobs/${state.activeJobId}/cancel`, { method: "POST" });
   });
 
   // Keyboard shortcuts

@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import os
+import re
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -21,13 +24,44 @@ from .timestamps import parse_timestamp
 BASE_DIR = Path(__file__).resolve().parent.parent
 STATIC_DIR = BASE_DIR / "static"
 DOWNLOADS_DIR = BASE_DIR / "downloads"
+_SESSION_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 
-app = FastAPI(title="ClipTube — YouTube Timestamp Downloader", version="1.0.0")
 job_manager = ClipJobManager(DOWNLOADS_DIR)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    job_manager.cleanup_orphaned_dirs()
+    yield
+
+
+app = FastAPI(title="ClipTube — YouTube Timestamp Downloader", version="1.0.0", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    return response
+
+
+def _normalize_session_id(raw: str | None) -> str | None:
+    if not raw:
+        return None
+    cleaned = raw.strip()
+    if not _SESSION_ID_RE.fullmatch(cleaned):
+        return None
+    return cleaned
 
 
 class InfoRequest(BaseModel):
     url: str = Field(..., min_length=5, max_length=500)
+
+
+class ValidateTimestampRequest(BaseModel):
+    value: str | float | int
 
 
 class ClipRequest(BaseModel):
@@ -43,7 +77,12 @@ class ClipRequest(BaseModel):
 @app.get("/api/health")
 def health_check() -> dict:
     diag = get_tool_diagnostics()
-    return {"status": "ok", **diag}
+    env = (
+        "cloud"
+        if (os.getenv("RENDER") or os.getenv("RAILWAY_ENVIRONMENT") or os.getenv("FLY_APP_NAME"))
+        else "local"
+    )
+    return {"status": "ok", "environment": env, **diag}
 
 
 @app.post("/api/info")
@@ -55,7 +94,10 @@ def video_info(payload: InfoRequest) -> dict:
 
 
 @app.post("/api/clip")
-def start_clip(payload: ClipRequest) -> dict:
+def start_clip(
+    payload: ClipRequest,
+    x_session_id: str | None = Header(default=None, alias="X-Session-Id"),
+) -> dict:
     try:
         job = job_manager.create_job(
             raw_url=payload.url,
@@ -65,6 +107,7 @@ def start_clip(payload: ClipRequest) -> dict:
             quality=payload.quality,
             cut_mode=payload.cut_mode,
             known_title=payload.title,
+            session_id=_normalize_session_id(x_session_id),
         )
         return job.to_dict()
     except ClipError as exc:
@@ -72,39 +115,49 @@ def start_clip(payload: ClipRequest) -> dict:
 
 
 @app.post("/api/validate-timestamp")
-def validate_timestamp(body: dict) -> dict:
-    raw = body.get("value", "")
+def validate_timestamp(body: ValidateTimestampRequest) -> dict:
     try:
-        secs = parse_timestamp(raw)
+        secs = parse_timestamp(body.value)
         return {"valid": True, "seconds": secs}
     except ValueError as exc:
         return {"valid": False, "error": str(exc)}
 
 
 @app.get("/api/jobs")
-def list_jobs() -> dict:
-    return {"jobs": job_manager.list_jobs()}
+def list_jobs(
+    x_session_id: str | None = Header(default=None, alias="X-Session-Id"),
+) -> dict:
+    return {"jobs": job_manager.list_jobs(session_id=_normalize_session_id(x_session_id))}
 
 
 @app.get("/api/jobs/{job_id}")
-def get_job(job_id: str) -> dict:
-    job = job_manager.get_job(job_id)
+def get_job(
+    job_id: str,
+    x_session_id: str | None = Header(default=None, alias="X-Session-Id"),
+) -> dict:
+    job = job_manager.get_job(job_id, session_id=_normalize_session_id(x_session_id))
     if not job:
         raise HTTPException(status_code=404, detail="Clip job not found or expired.")
     return job.to_dict()
 
 
 @app.post("/api/jobs/{job_id}/cancel")
-def cancel_job(job_id: str) -> dict:
-    ok = job_manager.cancel_job(job_id)
+def cancel_job(
+    job_id: str,
+    x_session_id: str | None = Header(default=None, alias="X-Session-Id"),
+) -> dict:
+    ok = job_manager.cancel_job(job_id, session_id=_normalize_session_id(x_session_id))
     if not ok:
         raise HTTPException(status_code=400, detail="Job cannot be cancelled or was not found.")
     return {"cancelled": True, "job_id": job_id}
 
 
 @app.delete("/api/jobs/{job_id}")
-def delete_job(job_id: str) -> dict:
-    ok = job_manager.delete_job(job_id)
+def delete_job(
+    job_id: str,
+    x_session_id: str | None = Header(default=None, alias="X-Session-Id"),
+) -> dict:
+    ok = job_manager.delete_job(job_id, session_id=_normalize_session_id(x_session_id))
     if not ok:
         raise HTTPException(status_code=404, detail="Job not found.")
     return {"deleted": True, "job_id": job_id}
