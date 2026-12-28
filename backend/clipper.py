@@ -197,9 +197,20 @@ def sanitize_filename(title: str, max_len: int = 80) -> str:
     return cleaned[:max_len].rstrip("._-") or "youtube_clip"
 
 
+def _is_cloud_env() -> bool:
+    return bool(os.getenv("RENDER") or os.getenv("RAILWAY_ENVIRONMENT") or os.getenv("FLY_APP_NAME"))
+
+
 def _friendly_yt_error(exc: Exception) -> str:
     msg = str(exc)
     lower = msg.lower()
+    if "not a bot" in lower or ("sign in" in lower and "bot" in lower):
+        if _is_cloud_env():
+            return (
+                "YouTube restricted this request from the cloud server IP. "
+                "The video is likely still public — run ClipTube locally with .\\start.ps1 for reliable clipping."
+            )
+        return "YouTube asked for bot verification on this request. Please wait a bit and try again."
     if "drm" in lower:
         return "This video is DRM-protected and cannot be downloaded."
     if "private video" in lower:
@@ -209,6 +220,11 @@ def _friendly_yt_error(exc: Exception) -> str:
     if "not available in your country" in lower or "geo" in lower:
         return "This video is geo-restricted in your region."
     if "video unavailable" in lower or "removed" in lower:
+        if _is_cloud_env():
+            return (
+                "YouTube reported this video unavailable from the cloud server IP. "
+                "If it plays fine in your browser, YouTube is restricting datacenter requests — run ClipTube locally with .\\start.ps1."
+            )
         return "This video is unavailable or has been removed."
     if "requested format is not available" in lower:
         return "The requested quality/format is not available for this video. Try 'Best' or another format."
@@ -231,6 +247,12 @@ def _base_ydl_opts() -> dict[str, Any]:
     ffmpeg_path = find_ffmpeg_executable()
     if ffmpeg_path:
         opts["ffmpeg_location"] = ffmpeg_path
+    deno_path = shutil.which("deno")
+    node_path = shutil.which("node")
+    if deno_path:
+        opts["js_runtimes"] = {"deno": {"path": deno_path}}
+    elif node_path:
+        opts["js_runtimes"] = {"node": {"path": node_path}}
     return opts
 
 

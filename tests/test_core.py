@@ -123,6 +123,15 @@ class TestClipperHelpers(unittest.TestCase):
             "private",
             _friendly_yt_error(Exception("ERROR: Private video")).lower(),
         )
+        with patch.dict(os.environ, {"RENDER": "true"}, clear=False):
+            cloud_msg = _friendly_yt_error(Exception("ERROR: [youtube] abc: Video unavailable"))
+            self.assertIn("cloud server", cloud_msg.lower())
+            bot_msg = _friendly_yt_error(Exception("Sign in to confirm you're not a bot"))
+            self.assertIn("cloud server", bot_msg.lower())
+        env_local = {k: v for k, v in os.environ.items() if k not in ("RENDER", "RAILWAY_ENVIRONMENT", "FLY_APP_NAME")}
+        with patch.dict(os.environ, env_local, clear=True):
+            local_msg = _friendly_yt_error(Exception("ERROR: [youtube] abc: Video unavailable"))
+            self.assertIn("unavailable or has been removed", local_msg.lower())
 
     def test_tool_diagnostics_reports_ffmpeg_version(self) -> None:
         diag = get_tool_diagnostics()
