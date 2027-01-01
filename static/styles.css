@@ -440,6 +440,10 @@ kbd {
   border: 1px solid rgba(239, 68, 68, 0.35);
 }
 
+.alert svg {
+  flex-shrink: 0;
+}
+
 /* Empty tips */
 .quick-tips {
   display: grid;
@@ -1192,7 +1196,8 @@ kbd {
   opacity: 0.4;
 }
 
-.footer-link {
+.footer-link,
+.footer-link:visited {
   color: var(--text-muted);
   text-decoration: none;
   transition: color 0.15s ease;
@@ -1202,10 +1207,14 @@ kbd {
   color: var(--text);
 }
 
-.footer-link-btn {
-  background: none;
+button.footer-link-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
   border: 0;
   padding: 0;
+  margin: 0;
+  color: var(--text-muted);
   font: inherit;
   cursor: pointer;
 }

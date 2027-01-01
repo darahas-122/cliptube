@@ -1,10 +1,10 @@
 /* ClipTube Service Worker — caches app shell for installable PWA experience */
 
-const CACHE_NAME = "cliptube-shell-v6";
+const CACHE_NAME = "cliptube-shell-v7";
 const SHELL_ASSETS = [
   "/",
-  "/static/styles.css",
-  "/static/app.js",
+  "/static/styles.css?v=7",
+  "/static/app.js?v=7",
   "/static/manifest.json",
   "/static/icons/icon.svg",
   "/static/icons/icon-192.png",
