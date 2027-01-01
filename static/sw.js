@@ -1,6 +1,6 @@
 /* ClipTube Service Worker — caches app shell for installable PWA experience */
 
-const CACHE_NAME = "cliptube-shell-v5";
+const CACHE_NAME = "cliptube-shell-v6";
 const SHELL_ASSETS = [
   "/",
   "/static/styles.css",

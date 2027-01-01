@@ -51,7 +51,6 @@
 
   // DOM refs
   const el = {
-    brandTag: document.getElementById("brandTag"),
     urlForm: document.getElementById("urlForm"),
     urlInput: document.getElementById("urlInput"),
     clearUrlBtn: document.getElementById("clearUrlBtn"),
@@ -221,9 +220,6 @@
       } else {
         state.engineReady = false;
         showGlobalError(data.ffmpeg_ready ? "yt-dlp is missing on the server." : "FFmpeg is missing on the server.");
-      }
-      if (el.brandTag && data.environment) {
-        el.brandTag.textContent = data.environment === "cloud" ? "Web" : "Local";
       }
     } catch {
       state.engineReady = false;
