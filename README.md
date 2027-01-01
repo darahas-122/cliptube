@@ -78,6 +78,17 @@ Once deployed on HTTPS (or running on `http://127.0.0.1:8000`):
 
 ---
 
+## Chrome Extension (Manifest V3)
+
+ClipTube also ships a companion Chrome extension in [`chrome-extension/`](chrome-extension/) that captures live playback timestamps directly from the YouTube video you're watching.
+
+1. Open `chrome://extensions` (or `edge://extensions` / `brave://extensions`).
+2. Enable **Developer mode**.
+3. Click **Load unpacked** and select `chrome-extension`.
+4. Pin **ClipTube** to your toolbar and click it on any YouTube video.
+
+---
+
 ## Running Tests
 
 ```bash

@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -36,6 +37,14 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="ClipTube — YouTube Timestamp Downloader", version="1.0.0", lifespan=lifespan)
+
+# Allow the companion ClipTube Chrome extension and local dev origins to call the API
+app.add_middleware(
+    CORSMiddleware,
+    allow_origin_regex=r"^(chrome-extension://[a-p]{32}|http://(127\.0\.0\.1|localhost)(:\d+)?)$",
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "X-Session-Id"],
+)
 
 
 @app.middleware("http")

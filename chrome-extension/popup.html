@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ClipTube</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="popup">
+    <header class="header">
+      <div class="brand">
+        <img src="icons/icon-48.png" alt="" class="logo" width="24" height="24" />
+        <span>ClipTube</span>
+      </div>
+      <span class="status" id="serverStatus">Checking…</span>
+    </header>
+
+    <div class="video-box" id="videoBox">
+      <div class="video-title" id="videoTitle">Open a YouTube video tab to begin</div>
+      <div class="video-sub" id="videoSub">Current tab is not a YouTube video.</div>
+    </div>
+
+    <div class="field">
+      <label for="urlInput">YouTube URL</label>
+      <input id="urlInput" type="url" placeholder="https://www.youtube.com/watch?v=..." spellcheck="false" />
+    </div>
+
+    <div class="grid-2">
+      <div class="field">
+        <div class="label-row">
+          <label for="startInput">Start</label>
+          <button type="button" class="mini-link" id="captureStartBtn">Current</button>
+        </div>
+        <input id="startInput" type="text" class="mono" value="00:00" placeholder="00:00" />
+      </div>
+      <div class="field">
+        <div class="label-row">
+          <label for="endInput">End</label>
+          <button type="button" class="mini-link" id="captureEndBtn">Current</button>
+        </div>
+        <input id="endInput" type="text" class="mono" value="00:30" placeholder="00:30" />
+      </div>
+    </div>
+
+    <div class="grid-3">
+      <div class="field">
+        <label for="formatSelect">Format</label>
+        <select id="formatSelect">
+          <option value="mp4" selected>MP4</option>
+          <option value="webm">WebM</option>
+          <option value="mp3">MP3</option>
+          <option value="m4a">M4A</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="qualitySelect">Quality</label>
+        <select id="qualitySelect">
+          <option value="best">Best</option>
+          <option value="1080p" selected>1080p</option>
+          <option value="720p">720p</option>
+          <option value="480p">480p</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="modeSelect">Cut</label>
+        <select id="modeSelect">
+          <option value="accurate" selected>Accurate</option>
+          <option value="fast">Fast</option>
+        </select>
+      </div>
+    </div>
+
+    <button type="button" id="clipBtn" class="btn-primary">Clip &amp; Download</button>
+
+    <div class="progress-wrap" id="progressWrap" hidden>
+      <div class="progress-row">
+        <span id="progressLabel">Working…</span>
+        <span class="mono" id="progressPct">0%</span>
+      </div>
+      <div class="progress-bar">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+      <a id="downloadLink" class="btn-success" href="#" download hidden>Save File</a>
+    </div>
+
+    <div class="error-box" id="errorBox" hidden></div>
+
+    <details class="settings">
+      <summary>Server URL</summary>
+      <div class="settings-body">
+        <input id="serverInput" type="url" value="http://127.0.0.1:8000" placeholder="http://127.0.0.1:8000" />
+        <button type="button" id="saveServerBtn" class="btn-subtle">Save</button>
+      </div>
+    </details>
+
+    <div class="bottom-row">
+      <button type="button" id="openStudioBtn" class="btn-subtle full">Open Full Studio</button>
+    </div>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>

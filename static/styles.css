@@ -1168,13 +1168,46 @@ kbd {
 /* Footer */
 .footer {
   margin-top: 32px;
+  padding: 16px 0 6px;
+  border-top: 1px solid var(--border);
   text-align: center;
-  font-size: 0.8rem;
+  font-size: 0.82rem;
   color: var(--text-dim);
 }
 
-.footer p {
-  margin: 0;
+.footer-inner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.footer-brand {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.footer-sep {
+  opacity: 0.4;
+}
+
+.footer-link {
+  color: var(--text-muted);
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.footer-link:hover {
+  color: var(--text);
+}
+
+.footer-link-btn {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
 }
 
 /* Responsive */
@@ -1339,7 +1372,6 @@ kbd {
     width: 100%;
   }
 
-  .desktop-shortcuts,
   .link-btn kbd {
     display: none;
   }

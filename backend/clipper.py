@@ -264,13 +264,30 @@ def fetch_video_info(raw_url: str) -> dict[str, Any]:
     opts = _base_ydl_opts()
     opts["skip_download"] = True
 
-    try:
-        with yt_dlp.YoutubeDL(opts) as ydl:
-            info = ydl.extract_info(url, download=False)
-    except DownloadError as exc:
-        raise ClipError(_friendly_yt_error(exc)) from exc
-    except Exception as exc:
-        raise ClipError(_friendly_yt_error(exc)) from exc
+    info = None
+    last_exc: Exception | None = None
+    for attempt in range(2):
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(url, download=False)
+            break
+        except DownloadError as exc:
+            last_exc = exc
+            msg_l = str(exc).lower()
+            # Retry once only on transient network timeouts/connection resets
+            is_transient = any(
+                tok in msg_l for tok in ("timed out", "connection reset", "temporary failure", "read timeout", "urlopen error")
+            )
+            if attempt == 0 and is_transient:
+                time.sleep(0.8)
+                continue
+            raise ClipError(_friendly_yt_error(exc)) from exc
+        except Exception as exc:
+            last_exc = exc
+            raise ClipError(_friendly_yt_error(exc)) from exc
+
+    if not info and last_exc:
+        raise ClipError(_friendly_yt_error(last_exc)) from last_exc
 
     if not info:
         raise ClipError("Could not retrieve video metadata.")

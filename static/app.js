@@ -1118,6 +1118,23 @@
 
   let deferredInstallPrompt = null;
   const installAppBtn = document.getElementById("installAppBtn");
+  const footerInstallBtn = document.getElementById("footerInstallBtn");
+  async function triggerInstall() {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice.catch(() => {});
+      deferredInstallPrompt = null;
+      if (installAppBtn) installAppBtn.hidden = true;
+      return;
+    }
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+    if (isIOS) {
+      showGlobalError("To install ClipTube on iPhone/iPad: tap Share in Safari → Add to Home Screen.");
+    } else {
+      showGlobalError("To install ClipTube as an app: open your browser menu → Install app / Add to Home Screen.");
+    }
+  }
+
   window.addEventListener("beforeinstallprompt", (event) => {
     event.preventDefault();
     deferredInstallPrompt = event;
@@ -1125,13 +1142,10 @@
   });
 
   if (installAppBtn) {
-    installAppBtn.addEventListener("click", async () => {
-      if (!deferredInstallPrompt) return;
-      deferredInstallPrompt.prompt();
-      await deferredInstallPrompt.userChoice.catch(() => {});
-      deferredInstallPrompt = null;
-      installAppBtn.hidden = true;
-    });
+    installAppBtn.addEventListener("click", triggerInstall);
+  }
+  if (footerInstallBtn) {
+    footerInstallBtn.addEventListener("click", triggerInstall);
   }
 
   window.addEventListener("appinstalled", () => {
