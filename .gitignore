@@ -32,3 +32,10 @@ downloads/
 Thumbs.db
 desktop.ini
 *.log
+
+# Android build outputs
+android/.gradle/
+android/build/
+android/app/build/
+android/dist/
+android/local.properties

@@ -69,6 +69,16 @@ docker run -p 8000:8000 cliptube
 
 ---
 
+## Standalone Android App (APK — No Server Needed)
+
+ClipTube also includes a **standalone native Android app** (`android/`) powered by on-device **`yt-dlp` + `FFmpeg`** (`youtubedl-android`). It runs directly on your phone's own mobile/Wi-Fi internet — **no Render, no Cloudflare, and no laptop required**.
+
+- **Download APK (most modern phones):** [ClipTube-arm64.apk](https://github.com/darahas-122/cliptube/releases/latest/download/ClipTube-arm64.apk)
+- **Older 32-bit phones:** [ClipTube-armv7.apk](https://github.com/darahas-122/cliptube/releases/latest/download/ClipTube-armv7.apk)
+- **Features:** Paste one YouTube URL (or tap **Share → ClipTube** inside the YouTube app), trim with the dual-handle slider, choose **MP4 / WebM / MP3 / M4A** (`Accurate` or `Fast`), save straight to `Downloads/ClipTube/`, **Play**, **Share**, and one-tap in-app **Update** for `yt-dlp`.
+
+---
+
 ## Install as an App (PWA)
 
 Once deployed on HTTPS (or running on `http://127.0.0.1:8000`):

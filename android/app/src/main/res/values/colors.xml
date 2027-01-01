@@ -1,0 +1,14 @@
+<resources>
+    <color name="bg_dark">#090B10</color>
+    <color name="surface">#121620</color>
+    <color name="surface_2">#191F2D</color>
+    <color name="stroke_subtle">#26FFFFFF</color>
+    <color name="text_primary">#F3F5FA</color>
+    <color name="text_muted">#98A2B8</color>
+    <color name="accent">#FF4D5A</color>
+    <color name="accent_2">#FF7A45</color>
+    <color name="success">#22C55E</color>
+    <color name="error_bg">#28EF4444</color>
+    <color name="error_text">#FFC2C7</color>
+    <color name="sky">#38BDF8</color>
+</resources>
