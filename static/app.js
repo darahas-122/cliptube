@@ -52,9 +52,6 @@
   // DOM refs
   const el = {
     brandTag: document.getElementById("brandTag"),
-    engineDot: document.getElementById("engineDot"),
-    engineText: document.getElementById("engineText"),
-    engineTextShort: document.getElementById("engineTextShort"),
     urlForm: document.getElementById("urlForm"),
     urlInput: document.getElementById("urlInput"),
     clearUrlBtn: document.getElementById("clearUrlBtn"),
@@ -210,7 +207,7 @@
     el.loadVideoBtn.querySelector(".spinner").hidden = !loading;
   }
 
-  // --- Engine health (with cold-start retry for sleeping cloud containers) ---
+  // --- Silent engine check (shows a notice only if something is broken) ---
   async function checkHealth(attempt = 1) {
     try {
       const controller = new AbortController();
@@ -221,15 +218,9 @@
       const data = await res.json();
       if (data.yt_dlp_ready && data.ffmpeg_ready) {
         state.engineReady = true;
-        el.engineDot.className = "status-dot ready";
-        el.engineText.textContent = `Ready · yt-dlp ${data.yt_dlp_version}`;
-        if (el.engineTextShort) el.engineTextShort.textContent = "Ready";
       } else {
         state.engineReady = false;
-        el.engineDot.className = "status-dot error";
-        const msg = data.ffmpeg_ready ? "yt-dlp missing" : "FFmpeg missing";
-        el.engineText.textContent = msg;
-        if (el.engineTextShort) el.engineTextShort.textContent = msg;
+        showGlobalError(data.ffmpeg_ready ? "yt-dlp is missing on the server." : "FFmpeg is missing on the server.");
       }
       if (el.brandTag && data.environment) {
         el.brandTag.textContent = data.environment === "cloud" ? "Web" : "Local";
@@ -237,14 +228,7 @@
     } catch {
       state.engineReady = false;
       if (attempt < 6) {
-        el.engineDot.className = "status-dot";
-        el.engineText.textContent = "Waking server…";
-        if (el.engineTextShort) el.engineTextShort.textContent = "Waking…";
         setTimeout(() => checkHealth(attempt + 1), 3500);
-      } else {
-        el.engineDot.className = "status-dot error";
-        el.engineText.textContent = "Backend unreachable";
-        if (el.engineTextShort) el.engineTextShort.textContent = "Offline";
       }
     }
   }
