@@ -54,6 +54,7 @@
     brandTag: document.getElementById("brandTag"),
     engineDot: document.getElementById("engineDot"),
     engineText: document.getElementById("engineText"),
+    engineTextShort: document.getElementById("engineTextShort"),
     urlForm: document.getElementById("urlForm"),
     urlInput: document.getElementById("urlInput"),
     clearUrlBtn: document.getElementById("clearUrlBtn"),
@@ -209,27 +210,42 @@
     el.loadVideoBtn.querySelector(".spinner").hidden = !loading;
   }
 
-  // --- Engine health ---
-  async function checkHealth() {
+  // --- Engine health (with cold-start retry for sleeping cloud containers) ---
+  async function checkHealth(attempt = 1) {
     try {
-      const res = await fetch("/api/health");
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 8000);
+      const res = await fetch("/api/health", { signal: controller.signal });
+      clearTimeout(timeout);
+      if (!res.ok) throw new Error("Health not ok");
       const data = await res.json();
       if (data.yt_dlp_ready && data.ffmpeg_ready) {
         state.engineReady = true;
         el.engineDot.className = "status-dot ready";
         el.engineText.textContent = `Ready · yt-dlp ${data.yt_dlp_version}`;
+        if (el.engineTextShort) el.engineTextShort.textContent = "Ready";
       } else {
         state.engineReady = false;
         el.engineDot.className = "status-dot error";
-        el.engineText.textContent = data.ffmpeg_ready ? "yt-dlp missing" : "FFmpeg missing";
+        const msg = data.ffmpeg_ready ? "yt-dlp missing" : "FFmpeg missing";
+        el.engineText.textContent = msg;
+        if (el.engineTextShort) el.engineTextShort.textContent = msg;
       }
       if (el.brandTag && data.environment) {
         el.brandTag.textContent = data.environment === "cloud" ? "Web" : "Local";
       }
     } catch {
       state.engineReady = false;
-      el.engineDot.className = "status-dot error";
-      el.engineText.textContent = "Backend unreachable";
+      if (attempt < 6) {
+        el.engineDot.className = "status-dot";
+        el.engineText.textContent = "Waking server…";
+        if (el.engineTextShort) el.engineTextShort.textContent = "Waking…";
+        setTimeout(() => checkHealth(attempt + 1), 3500);
+      } else {
+        el.engineDot.className = "status-dot error";
+        el.engineText.textContent = "Backend unreachable";
+        if (el.engineTextShort) el.engineTextShort.textContent = "Offline";
+      }
     }
   }
 

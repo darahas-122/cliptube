@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <meta name="description" content="Paste a YouTube link, visually pick exact start and end timestamps, and download your clip as MP4, WebM, MP3, or M4A." />
   <meta name="theme-color" content="#ff4d5a" />
@@ -53,7 +53,8 @@
         </button>
         <div class="status-pill" id="engineStatus" role="status" aria-live="polite">
           <span class="status-dot" id="engineDot"></span>
-          <span id="engineText">Checking engine…</span>
+          <span class="status-label-full" id="engineText">Checking engine…</span>
+          <span class="status-label-short" id="engineTextShort">Checking…</span>
         </div>
       </div>
     </header>
@@ -372,8 +373,8 @@
 
     <footer class="footer">
       <p>
-        Shortcuts: <kbd>I</kbd> set start · <kbd>O</kbd> set end · <kbd>Space</kbd> play/pause.
-        Runs locally with <code>yt-dlp</code> &amp; <code>ffmpeg</code>. Please only download content you own or have permission to save.
+        <span class="desktop-shortcuts">Shortcuts: <kbd>I</kbd> set start · <kbd>O</kbd> set end · <kbd>Space</kbd> play/pause · </span>
+        Powered by <code>yt-dlp</code> &amp; <code>ffmpeg</code>. Please only download content you own or have permission to save.
       </p>
     </footer>
   </div>

@@ -1,4 +1,5 @@
 :root {
+  color-scheme: dark;
   --bg: #090b10;
   --surface: rgba(18, 22, 32, 0.86);
   --surface-solid: #121620;
@@ -80,11 +81,13 @@ body {
   position: relative;
   z-index: 1;
   max-width: 1120px;
+  width: 100%;
   margin: 0 auto;
-  padding: 20px 20px 44px;
-  min-height: 100vh;
+  padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(44px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
+  overflow-x: hidden;
 }
 
 .mono {
@@ -183,6 +186,14 @@ kbd {
 .status-dot.error {
   background: var(--danger);
   box-shadow: 0 0 10px rgba(239, 68, 68, 0.65);
+}
+
+.status-label-short {
+  display: none;
+}
+
+.desktop-shortcuts {
+  display: inline;
 }
 
 /* Main */
@@ -1181,14 +1192,178 @@ kbd {
   }
 }
 
+@media (max-width: 640px) {
+  .bg-glow {
+    width: 340px;
+    height: 340px;
+    filter: blur(95px);
+  }
+
+  .topbar {
+    margin-bottom: 22px;
+    gap: 10px;
+  }
+
+  .topbar-actions {
+    gap: 8px;
+  }
+
+  .status-label-full {
+    display: none;
+  }
+
+  .status-label-short {
+    display: inline;
+  }
+
+  .status-pill {
+    padding: 6px 10px;
+    font-size: 0.78rem;
+  }
+
+  .hero {
+    padding: 6px 0 4px;
+  }
+
+  .hero h1 {
+    font-size: clamp(1.65rem, 7.2vw, 2.2rem);
+    letter-spacing: -0.03em;
+  }
+
+  .hero-sub {
+    margin: 10px auto 20px;
+    font-size: 0.94rem;
+    line-height: 1.48;
+  }
+
+  .url-input-wrap {
+    padding: 5px 6px 5px 12px;
+    border-radius: 13px;
+    min-height: 52px;
+  }
+
+  /* 16px prevents iOS Safari auto-zoom on input focus */
+  .url-input-wrap input,
+  .time-input,
+  .select-input {
+    font-size: 16px;
+  }
+
+  #loadVideoBtn,
+  #downloadClipBtn {
+    min-height: 48px;
+    font-size: 0.98rem;
+  }
+
+  .quick-tips {
+    gap: 9px;
+    margin-top: 20px;
+  }
+
+  .tip-card {
+    padding: 12px;
+    border-radius: 12px;
+    align-items: center;
+  }
+
+  .tip-card span {
+    font-size: 0.8rem;
+    line-height: 1.38;
+  }
+
+  /* Larger touch-friendly timeline handles */
+  .timeline-card {
+    padding: 12px;
+  }
+
+  .timeline-track {
+    height: 46px;
+  }
+
+  .timeline-handle {
+    width: 24px;
+    height: 34px;
+    border-radius: 8px;
+  }
+
+  .timeline-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .timeline-actions .btn {
+    min-height: 42px;
+    width: 100%;
+  }
+
+  .time-input-row {
+    grid-template-columns: 48px 1fr 48px;
+  }
+
+  .nudge-btn {
+    min-height: 44px;
+    font-size: 0.82rem;
+  }
+
+  .seg-btn {
+    min-height: 50px;
+    padding: 9px 10px;
+  }
+
+  .job-banner-top {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .job-actions {
+    justify-content: space-between;
+  }
+
+  .history-item {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .history-actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+  }
+
+  .history-actions .btn {
+    min-height: 40px;
+    width: 100%;
+  }
+
+  .desktop-shortcuts,
+  .link-btn kbd {
+    display: none;
+  }
+
+  .footer {
+    margin-top: 24px;
+    font-size: 0.76rem;
+    padding: 0 6px;
+  }
+}
+
 @media (max-width: 480px) {
   .app-shell {
-    padding: 14px 12px 36px;
+    padding: max(14px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
   }
 
   .studio,
   .job-banner,
   .history {
+    padding: 14px;
+    border-radius: 15px;
+  }
+
+  .controls-column {
     padding: 14px;
   }
 
